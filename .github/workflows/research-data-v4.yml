@@ -1,0 +1,55 @@
+name: research-data-v4
+
+# 手动运行：抓 baostock 能提供的最长日线研究包，写入 gh-pages 的 data/research-v4/。
+# 不改 data/research/（v3），不改网页。每成功一片就发布，可重复触发续跑。
+# 单文件 gzip 与解压后都不超过 20MB。gh-pages 仍用 site.sh 的单提交强制推送，历史不增长。
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: 'false=接着做(默认)  true=丢掉 v4 重做'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+concurrency:
+  group: site-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  research-v4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install baostock numpy
+
+      - name: Load previous data (gh-pages)
+        run: bash code/scripts/site.sh prepare
+
+      - name: Fetch max-history research v4 (baostock)
+        timeout-minutes: 330
+        working-directory: site
+        env:
+          RESEARCH_V4_PUBLISH: '1'
+          CODE_DIR: code
+          SITE_DIR: .
+        run: python ../code/scripts/fetch-research-v4.py --rebuild "${{ github.event.inputs.rebuild || 'false' }}" --unit 200 --max-minutes 300 --max-mb 19
+
+      - name: Publish leftover (single commit, history never grows)
+        if: always()
+        run: bash code/scripts/site.sh publish
