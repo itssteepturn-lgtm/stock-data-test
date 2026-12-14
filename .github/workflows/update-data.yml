@@ -62,18 +62,27 @@ jobs:
         working-directory: code
         run: |
           python - <<'PY'
-          import datetime, sys
+          import datetime, os, sys
           import baostock as bs
+
+          def write_ready(value: str) -> None:
+              out = os.environ.get('GITHUB_OUTPUT')
+              if not out:
+                  print('GITHUB_OUTPUT unset; skip writing ready output')
+                  return
+              with open(out, 'a') as f:
+                  f.write(f'ready={value}\n')
+
           bj = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).date()
           if bj.weekday() >= 5:
               print(f"周末 {bj}，跳过探测，继续跑（可补缺口）")
-              open(sys.environ['GITHUB_OUTPUT'], 'a').write('ready=true\n')
+              write_ready('true')
               sys.exit(0)
           day = bj.isoformat()
           lg = bs.login()
           if lg.error_code != '0':
               print('login fail, 放行让主流程重试')
-              open(sys.environ['GITHUB_OUTPUT'], 'a').write('ready=true\n')
+              write_ready('true')
               sys.exit(0)
           ready = False
           try:
@@ -87,7 +96,7 @@ jobs:
               try: bs.logout()
               except Exception: pass
           print(f"probe {day} ready={ready}")
-          open(sys.environ['GITHUB_OUTPUT'], 'a').write(('ready=true\n' if ready else 'ready=false\n'))
+          write_ready('true' if ready else 'false')
           if not ready:
               print(f'今日K尚未就绪（上证无 {day}），本轮结束，等下次定时')
               sys.exit(0)
