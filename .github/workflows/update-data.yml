@@ -12,6 +12,8 @@ name: update-data
 # - 并发组 site-publish：未就绪的轮次很快结束；有今日K的一轮才真正抓数。
 # - 数据已含今日且无变化时，site.sh publish 会跳过，不重复发版。
 # - 手动 workflow_dispatch 不要求今日K（可 rebuild / 补跑）。
+# - 无法 dispatch 时，改 .github/trigger-update.txt 并推到 main 即可补跑（normal）。
+#   只监听这一份文件，其它提交不会启动全市场抓取。定时探测逻辑不变。
 on:
   schedule:
     - cron: '10 8 * * 1-5'    # 北京 16:10
@@ -21,6 +23,10 @@ on:
     - cron: '20 10 * * 1-5'   # 北京 18:20
     - cron: '30 11 * * 1-5'   # 北京 19:30
     - cron: '0 13 * * 1-5'    # 北京 21:00
+  push:
+    branches: [main]
+    paths:
+      - '.github/trigger-update.txt'
   workflow_dispatch:
     inputs:
       mode:
