@@ -3,7 +3,12 @@ name: research-data-v4
 # 手动运行：抓 baostock 能提供的最长日线研究包，写入 gh-pages 的 data/research-v4/。
 # 不改 data/research/（v3），不改网页。每成功一片就发布，可重复触发续跑。
 # 单文件 gzip 与解压后都不超过 20MB。gh-pages 仍用 site.sh 的单提交强制推送，历史不增长。
+# 无法 workflow_dispatch 时，改 .github/trigger-research-v4.txt 并推到 main 即可续跑。只监听这一份文件。
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/trigger-research-v4.txt'
   workflow_dispatch:
     inputs:
       rebuild:
