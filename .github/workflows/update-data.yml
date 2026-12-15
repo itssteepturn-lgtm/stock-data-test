@@ -6,14 +6,16 @@ name: update-data
 #   16:10 / 16:40 / 17:10 / 17:40 / 18:20
 # 晚间兜底（baostock 偶发延迟、或 GitHub Actions cron 漂移漏跑）：
 #   19:30 / 21:00
+# 次日上午补跑（本仓库近期 cron 常晚约 17 小时，且 2026-12-14 的晚间档到次日上午仍未出现）：
+#   周二至周六 北京 09:30 / 11:00。此时今日K未出，改为补上一交易日，不空等今日K。
 #
 # 说明：
-# - GitHub hosted cron 常延迟十几～几十分钟，故用多点触发，而不是押在单一 18:30。
-# - 并发组 site-publish：未就绪的轮次很快结束；有今日K的一轮才真正抓数。
-# - 数据已含今日且无变化时，site.sh publish 会跳过，不重复发版。
+# - GitHub hosted cron 常延迟，故用多点触发，而不是押在单一时刻。
+# - 并发组 site-publish：收盘后今日K未就绪的轮次很快结束；有今日K的一轮才真正抓数。
+# - 数据已含最新交易日且无变化时，site.sh publish 会跳过，不重复发版。
 # - 手动 workflow_dispatch 不要求今日K（可 rebuild / 补跑）。
 # - 无法 dispatch 时，改 .github/trigger-update.txt 并推到 main 即可补跑（normal）。
-#   只监听这一份文件，其它提交不会启动全市场抓取。定时探测逻辑不变。
+#   只监听这一份文件，其它提交不会启动全市场抓取。
 on:
   schedule:
     - cron: '10 8 * * 1-5'    # 北京 16:10
@@ -23,6 +25,8 @@ on:
     - cron: '20 10 * * 1-5'   # 北京 18:20
     - cron: '30 11 * * 1-5'   # 北京 19:30
     - cron: '0 13 * * 1-5'    # 北京 21:00
+    - cron: '30 1 * * 2-6'    # 北京 09:30 周二至周六，补前一交易日
+    - cron: '0 3 * * 2-6'     # 北京 11:00 周二至周六，再兜底
   push:
     branches: [main]
     paths:
@@ -79,9 +83,14 @@ jobs:
               with open(out, 'a') as f:
                   f.write(f'ready={value}\n')
 
-          bj = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).date()
+          bj_now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+          bj = bj_now.date()
           if bj.weekday() >= 5:
               print(f"周末 {bj}，跳过探测，继续跑（可补缺口）")
+              write_ready('true')
+              sys.exit(0)
+          if bj_now.hour < 15:
+              print(f"北京 {bj_now:%Y-%m-%d %H:%M} 尚未收盘，按延迟档补上一交易日")
               write_ready('true')
               sys.exit(0)
           day = bj.isoformat()
@@ -135,7 +144,8 @@ jobs:
           if [ "$MODE" = "rebuild" ]; then REBUILD=true; fi
           # 双保险：脚本内再探一次（与 workflow 探测之间 baostock 也可能刚写上）
           REQUIRE_TODAY=false
-          if [ "${{ github.event_name }}" = "schedule" ]; then REQUIRE_TODAY=true; fi
+          BJ_HOUR=$(TZ=Asia/Shanghai date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$BJ_HOUR" -ge 15 ]; then REQUIRE_TODAY=true; fi
           python ../code/scripts/fetch-daily.py --rebuild $REBUILD --require-today $REQUIRE_TODAY --max-minutes 320
 
       - name: Build screening shards
