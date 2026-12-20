@@ -81,6 +81,7 @@
   .dist-row .bar{height:8px;border-radius:3px;min-width:1px;}
   .hit-nav{display:none;align-items:center;gap:8px;font-size:12px;margin:2px 0 6px;}
   .hit-nav .btn{padding:3px 12px;}
+  a.rs-dl{display:block;text-align:left;text-decoration:none;padding:10px 12px;min-height:44px;line-height:1.35;}
 </style>
 </head>
 <body>
@@ -117,9 +118,10 @@
     </div>
     <div id="sel-progress" class="hint"></div>
   </div>
-  <div class="section-label" style="margin-top:22px;"><span>研究数据 · 约3年</span><span id="rs-state" style="font-size:10px;"></span></div>
+  <div class="section-label" style="margin-top:22px;"><span>研究数据 · 全历史 v4</span><span id="rs-state" style="font-size:10px;"></span></div>
   <div class="card" id="rs-card" style="font-size:12px;">
-    <div class="sum-line" style="margin-top:0;">含开盘、最高、最低、收盘、成交量、换手率，以及 cost50/75/90、zq、zq1。只用于复盘研究，不影响上面的选股和回测。点下面的文件逐个下载（在“下载”里），再发给 Claude 分析。</div>
+    <div class="sum-line" style="margin-top:0;">全历史研究包（1990-12-19 起，截止日冻结在包内）。含开盘、最高、最低、收盘、成交量、换手率、均价，以及 cost50/75/90、zq、zq1、HLB。整包约 321MB，手机请按分片逐个下载。读的时候按名称剔除：名称含「指数」或「债」，以及「上证中小」「上证全指」「A股资源」「消费服务」「等权90」，都不是股票。选股、回测和K线图仍用每日更新的近端数据，不受这份研究包影响。</div>
+    <div style="margin:0 0 8px;"><a class="btn" id="rs-page-link" href="./research-v4.html" style="text-decoration:none;display:inline-block;min-height:44px;line-height:32px;">打开下载清单</a></div>
     <div id="rs-list" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 
@@ -1419,25 +1421,59 @@ document.getElementById('export-btn').onclick=()=>{
 document.getElementById('opt-run').onclick=optRun;
 document.getElementById('opt-stop').onclick=()=>{ optStop(); document.getElementById('opt-progress').textContent='已停止'; };
 
-// ---- 研究数据（3年）下载列表 ----
+// ---- 研究数据 v4 下载列表（默认读全历史；v3 文件仍留在 data/research/，页面不再把它当默认源）----
+const RS_DIR='data/research-v4/';
+function rsIsStockName(name){
+  const nm=String(name||'');
+  if(nm.indexOf('指数')>=0 || nm.indexOf('债')>=0) return false;
+  return ['上证中小','上证全指','A股资源','消费服务','等权90'].indexOf(nm)<0;
+}
+function rsDownloadLink(href, label, filename){
+  const a=document.createElement('a');
+  a.className='btn ghost rs-dl';
+  a.href=href;
+  a.setAttribute('download', filename||'');
+  a.textContent=label;
+  return a;
+}
+async function fetchResearchJSON(name){
+  const q='?t='+Date.now();
+  const urls=[`./${RS_DIR}${name}${q}`,`https://raw.githubusercontent.com/${DATA_REPO}/${DATA_BRANCH}/${RS_DIR}${name}${q}`];
+  let last=new Error('fetch fail');
+  for(const url of urls){
+    try{
+      const r=await fetch(url,{cache:'no-store'});
+      if(!r.ok) throw new Error('http '+r.status);
+      return await r.json();
+    }catch(e){ last=e; }
+  }
+  throw last;
+}
 async function loadResearchMeta(){
   const st=document.getElementById('rs-state'), list=document.getElementById('rs-list');
   try{
-    const r=await fetch('./data/research/meta.json?t='+Date.now(),{cache:'no-store'});
-    if(!r.ok) throw new Error('http '+r.status);
-    const m=await r.json();
-    const files=m.files||[]; const mb=files.reduce((a,f)=>a+f.bytes,0)/1048576;
-    if(m.fmt===2&&!m.complete){
-      st.textContent=`进行中 已完成 ${m.covered}/${m.target} 只`; st.style.color='var(--up)';
-      list.innerHTML='<div class="hint">还没做完。到 Actions 里再运行一次 research-data 会接着做，全部完成后这里才会出现下载文件</div>'; return;
+    const m=await fetchResearchJSON('meta.json');
+    let man=null;
+    try{ man=await fetchResearchJSON('manifest.json'); }catch(e){}
+    const files=(man&&man.files)||m.files||[];
+    const mb=files.reduce((a,f)=>a+(f.bytes||0),0)/1048576;
+    const stocks=(man&&man.stocks)||m.covered||0;
+    if(!m.complete){
+      st.textContent=`进行中 已完成 ${m.covered||0}/${m.target||'?'} 只`; st.style.color='var(--up)';
+    } else {
+      st.textContent=`已完成 ${stocks} 只 · ${m.cal_first} ~ ${m.cal_last} · ${files.length} 片 · ${mb.toFixed(1)}MB`;
     }
-    st.textContent=(m.complete?'已完成':'未完成 ')+`${m.done}/${m.total} 片 · ${m.cal_first} ~ ${m.cal_last} · ${mb.toFixed(1)}MB`;
-    if(!m.complete) st.style.color='var(--up)';
     list.innerHTML='';
-    files.forEach(f=>{ const a=document.createElement('a'); a.className='btn ghost'; a.style.cssText='text-align:left;text-decoration:none;display:block;'; a.href='./data/research/'+f.f; a.setAttribute('download',f.f);
-      a.textContent=`${f.f}　${f.n} 只 · ${(f.bytes/1048576).toFixed(1)}MB`; list.appendChild(a); });
+    list.appendChild(rsDownloadLink('./'+RS_DIR+'meta.json','meta.json　进度、截止日期、校验','meta.json'));
+    list.appendChild(rsDownloadLink('./'+RS_DIR+'manifest.json','manifest.json　分片清单、字段、sha256','manifest.json'));
+    files.forEach(f=>{
+      list.appendChild(rsDownloadLink('./'+RS_DIR+f.f, `${f.f}　${f.n} 个代码 · ${((f.bytes||0)/1048576).toFixed(1)}MB`, f.f));
+    });
     if(!files.length) list.innerHTML='<div class="hint">还没有完成的分片</div>';
-  }catch(e){ st.textContent='尚未生成'; list.innerHTML='<div class="hint">在 GitHub 的 Actions 里运行 research-data 后，这里会出现下载文件</div>'; }
+  }catch(e){
+    st.textContent='尚未生成';
+    list.innerHTML='<div class="hint">未找到 data/research-v4。可先打开 <a href="./research-v4.html" style="color:var(--accent);">下载清单页</a></div>';
+  }
 }
 
 // ============ 启动 ============
