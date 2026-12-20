@@ -99,6 +99,40 @@ def parse_blocks(gz_path):
     return blocks, len(blob)
 
 
+def get_listed_a_codes():
+    """上市 A 股，含当日停牌。query_all_stock 的 status=1 会漏掉停牌股。"""
+    def f():
+        rs = fd.bs.query_stock_basic()
+        if rs.error_code != "0":
+            raise RuntimeError(rs.error_msg or rs.error_code)
+        out = []
+        while rs.next():
+            if rs.error_code != "0":
+                raise RuntimeError(rs.error_msg or "stock basic stream error")
+            r = rs.get_row_data()
+            if len(r) < 6 or r[4] != "1" or r[5] != "1":
+                continue
+            code = r[0].split(".")[-1]
+            if len(code) == 6 and code.isdigit() and code.startswith(STOCK_PREFIXES):
+                out.append(code)
+                if r[1]:
+                    fd.CODE_NAMES[code] = r[1]
+        if rs.error_code != "0":
+            raise RuntimeError(rs.error_msg or "stock basic stream error")
+        return out
+    for _ in range(3):
+        try:
+            codes = sorted(set(fd.call_with_timeout(f, 180)))
+            if len(codes) >= 3000:
+                return codes
+            log(f"listed codes short n={len(codes)}")
+        except Exception as e:
+            log(f"stock basic err {e}")
+        time.sleep(3)
+        fr.robust_relogin()
+    return []
+
+
 def fetch_calendar(start, end, timeout=60):
     def f():
         rs = fd.bs.query_history_k_data_plus(
@@ -339,10 +373,9 @@ def main(argv=None):
     if args.codes.strip():
         codes = sorted({c.strip() for c in args.codes.split(",") if c.strip()})
     else:
-        all_codes = fd.get_all_a_codes()
-        codes = sorted({c for c in all_codes if c.startswith(STOCK_PREFIXES)})
+        codes = get_listed_a_codes()
         if len(codes) < args.min_codes:
-            log(f"股票列表只有 {len(codes)} 只，疑似异常，终止（不改动任何数据）")
+            log(f"上市股票列表只有 {len(codes)} 只，疑似异常，终止（不改动任何数据）")
             return 1
     log(f"A股 {len(codes)} 只，日历 {cal[0]} ~ {cal[-1]} 共 {D} 天，单文件上限 {max_bytes} 字节")
 
