@@ -3,13 +3,20 @@
 # 每次发布都把 gh-pages 重置成「只有一个提交」(force push)，所以仓库历史永远不会越长越大。
 #   prepare : 把线上最新的 gh-pages 拉到 site/（里面是上一次的数据），首次运行则建空目录
 #   publish : 把 index.html 和 site/ 里的数据重新发布到 gh-pages（没有变化就不发布）
-#   page    : 只更新 gh-pages 上的 index.html（改了网页代码时用）
+#   page    : 只更新 gh-pages 上的 index.html 和 research-v4.html（改了网页代码时用）
 set -euo pipefail
 
 BRANCH="${PAGES_BRANCH:-gh-pages}"
 CODE_DIR="${CODE_DIR:-code}"
 SITE_DIR="${SITE_DIR:-site}"
 REPO_URL="${REPO_URL:-https://x-access-token:${GITHUB_TOKEN:-}@github.com/${GITHUB_REPOSITORY:-}.git}"
+
+copy_pages() {
+  cp "../$CODE_DIR/index.html" index.html
+  if [ -f "../$CODE_DIR/research-v4.html" ]; then
+    cp "../$CODE_DIR/research-v4.html" research-v4.html
+  fi
+}
 
 branch_state() {  # 0=存在 2=不存在 其他=网络等错误
   set +e
@@ -39,12 +46,12 @@ case "$cmd" in
   publish)
     [ -d "$SITE_DIR" ] || { echo "没有 $SITE_DIR 目录，不发布" >&2; exit 1; }
     cd "$SITE_DIR"
-    cp "../$CODE_DIR/index.html" index.html
+    copy_pages
     touch .nojekyll
     if [ -d .git ]; then
       # 注意：这里不能用 "| head -n 1"。改动文件有几千个时，head 提前退出会让 git 收到 SIGPIPE，
       # 在 pipefail 下整个脚本以 141 退出（线上就是这样失败的）。用 wc -l 把输出读完。
-      changed=$(git status --porcelain -- data/stocks data/indices data/screen data/research data/research-v4 index.html .nojekyll | wc -l)
+      changed=$(git status --porcelain -- data/stocks data/indices data/screen data/research data/research-v4 index.html research-v4.html .nojekyll | wc -l)
       if [ "$changed" -eq 0 ] && [ "${FORCE_PUBLISH:-0}" != "1" ]; then
         echo "数据和网页都没有变化，不发布（休市日/已是最新）"
         exit 0
@@ -73,11 +80,11 @@ case "$cmd" in
     rm -rf "$SITE_DIR"
     git clone --quiet --depth 1 --branch "$BRANCH" "$REPO_URL" "$SITE_DIR"
     cd "$SITE_DIR"
-    cp "../$CODE_DIR/index.html" index.html
-    if [ -z "$(git status --porcelain index.html)" ]; then echo "网页没有变化"; exit 0; fi
+    copy_pages
+    if [ -z "$(git status --porcelain index.html research-v4.html)" ]; then echo "网页没有变化"; exit 0; fi
     git config user.name "data-bot"
     git config user.email "bot@users.noreply.github.com"
-    git add index.html
+    git add index.html research-v4.html
     git commit -q -m "page $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     git push -q origin "$BRANCH"
     echo "网页已更新"

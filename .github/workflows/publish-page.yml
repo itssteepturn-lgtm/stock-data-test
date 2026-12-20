@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'research-v4.html'
+      - 'scripts/site.sh'
   workflow_dispatch:
 
 concurrency:
