@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>研究数据 v4 下载</title>
+<style>
+  :root{--bg:#0d1117;--panel:#151b23;--line:#232b36;--text:#e6e9ef;--dim:#8891a0;--up:#e5484d;--accent:#4a90e2;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;}
+  #app{max-width:760px;margin:0 auto;padding:12px 12px 48px;}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 2px 12px;}
+  header h1{font-size:18px;font-weight:700;margin:0;}
+  #state{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;text-align:right;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;}
+  .sum{font-size:12px;color:var(--dim);line-height:1.6;margin:0 0 8px;}
+  .sum b{color:var(--text);font-weight:600;}
+  a.back,a.dl{display:block;text-decoration:none;border-radius:8px;}
+  a.back{display:inline-block;font-size:12px;padding:8px 12px;border:1px solid var(--line);color:var(--text);background:var(--panel);margin-bottom:10px;min-height:44px;line-height:28px;}
+  a.dl{font-size:13px;padding:12px;margin:0 0 6px;border:1px solid var(--line);color:var(--text);background:#10161d;min-height:44px;}
+  a.dl .n{font-weight:600;}
+  a.dl .m{display:block;margin-top:3px;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;}
+  .hint{font-size:12px;color:var(--dim);line-height:1.6;}
+</style>
+</head>
+<body>
+<div id="app">
+  <a class="back" href="./index.html">‹ 返回盘面</a>
+  <header>
+    <h1>研究数据 v4</h1>
+    <div id="state">载入清单…</div>
+  </header>
+  <div class="card">
+    <p class="sum" id="summary">全历史研究包。整包约 321MB，手机请按下面的文件逐个点开下载。每个文件都不超过 20MB。</p>
+    <p class="sum">读分片时按名称剔除撞号代码：名称含「指数」或「债」，以及「上证中小」「上证全指」「A股资源」「消费服务」「等权90」，都不是股票。上市 A 股以包内股票名为准。</p>
+    <p class="sum">日历与截止日以 meta / manifest 为准。日更只更新选股和K线用的近端数据，不会改这份已冻结的研究包。</p>
+  </div>
+  <div id="list"></div>
+  <div id="err" class="hint"></div>
+</div>
+<script>
+const DATA_REPO='itssteepturn-lgtm/stock-data-test';
+const DATA_BRANCH='gh-pages';
+const RS_DIR='data/research-v4/';
+const FALLBACK_FILES=[
+  {f:'s0.gz',n:127,bytes:16190391},{f:'s1.gz',n:123,bytes:16074278},{f:'s2.gz',n:85,bytes:10395584},
+  {f:'s3.gz',n:200,bytes:14050469},{f:'s4.gz',n:193,bytes:16611733},{f:'s5.gz',n:193,bytes:16071213},
+  {f:'s6.gz',n:200,bytes:14905696},{f:'s7.gz',n:200,bytes:12522626},{f:'s8.gz',n:124,bytes:5876940},
+  {f:'s9.gz',n:200,bytes:12645290},{f:'s10.gz',n:190,bytes:13949927},{f:'s11.gz',n:200,bytes:11936707},
+  {f:'s12.gz',n:200,bytes:10064124},{f:'s13.gz',n:200,bytes:6945680},{f:'s14.gz',n:200,bytes:5601839},
+  {f:'s15.gz',n:184,bytes:4132735},{f:'s16.gz',n:200,bytes:11708666},{f:'s17.gz',n:139,bytes:16330252},
+  {f:'s18.gz',n:3,bytes:345179},{f:'s19.gz',n:152,bytes:16564880},{f:'s20.gz',n:128,bytes:16281039},
+  {f:'s21.gz',n:108,bytes:14332459},{f:'s22.gz',n:191,bytes:16484459},{f:'s23.gz',n:200,bytes:11318207},
+  {f:'s24.gz',n:200,bytes:7484894},{f:'s25.gz',n:200,bytes:8776515},{f:'s26.gz',n:110,bytes:5363739},
+  {f:'s27.gz',n:200,bytes:7521812},{f:'s28.gz',n:200,bytes:6262694},{f:'s29.gz',n:200,bytes:5640998},
+  {f:'s30.gz',n:189,bytes:4414484},{f:'s31.gz',n:5,bytes:264573}
+];
+
+function mb(n){ return ((n||0)/1048576).toFixed(1)+'MB'; }
+function addLink(href, title, meta, filename){
+  const a=document.createElement('a');
+  a.className='dl';
+  a.href=href;
+  a.setAttribute('download', filename);
+  a.innerHTML=`<span class="n">${title}</span><span class="m">${meta}</span>`;
+  document.getElementById('list').appendChild(a);
+}
+async function fetchJSON(name){
+  const q='?t='+Date.now();
+  const urls=[`./${RS_DIR}${name}${q}`,`https://raw.githubusercontent.com/${DATA_REPO}/${DATA_BRANCH}/${RS_DIR}${name}${q}`];
+  let last=new Error('fetch fail');
+  for(const url of urls){
+    try{
+      const r=await fetch(url,{cache:'no-store'});
+      if(!r.ok) throw new Error('http '+r.status);
+      return await r.json();
+    }catch(e){ last=e; }
+  }
+  throw last;
+}
+function render(meta, manifest, files){
+  const stocks=(manifest&&manifest.stocks)||(meta&&meta.covered)||5218;
+  const first=(manifest&&manifest.cal_first)||(meta&&meta.cal_first)||'1990-12-19';
+  const last=(manifest&&manifest.cal_last)||(meta&&meta.cal_last)||'2026-12-14';
+  const days=(manifest&&manifest.days)||(meta&&meta.days)||8784;
+  const total=files.reduce((a,f)=>a+(f.bytes||0),0);
+  const complete=!!((manifest&&manifest.complete)||(meta&&meta.complete));
+  document.getElementById('state').textContent=(complete?'已完成':'未完成')+` · ${stocks} 只`;
+  document.getElementById('summary').innerHTML=`全历史 <b>${first} ~ ${last}</b>，${days} 个交易日，上市 A 股 <b>${stocks}</b> 只。gzip 合计约 <b>${mb(total)}</b>。整包太大，请按分片逐个下载。每个文件都不超过 20MB。`;
+  document.getElementById('list').innerHTML='';
+  addLink('./'+RS_DIR+'meta.json','meta.json','进度、截止日期、分片与校验','meta.json');
+  addLink('./'+RS_DIR+'manifest.json','manifest.json','分片列表、字段、版本、sha256','manifest.json');
+  files.forEach(f=>{
+    const raw=f.raw_bytes?` · 解开 ${mb(f.raw_bytes)}`:'';
+    addLink('./'+RS_DIR+f.f, f.f, `${f.n} 个代码 · ${mb(f.bytes)}${raw}`, f.f);
+  });
+}
+(async()=>{
+  try{
+    const meta=await fetchJSON('meta.json');
+    let manifest=null;
+    try{ manifest=await fetchJSON('manifest.json'); }catch(e){}
+    const files=(manifest&&manifest.files)||meta.files||FALLBACK_FILES;
+    render(meta, manifest, files);
+  }catch(e){
+    document.getElementById('state').textContent='清单读取失败，使用内置链接';
+    document.getElementById('err').textContent='meta / manifest 暂时读不到，下面仍可按已知分片下载。'+e.message;
+    render(null,null,FALLBACK_FILES);
+  }
+})();
+</script>
+</body>
+</html>
